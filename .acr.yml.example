@@ -1,0 +1,20 @@
+# Attack Chain Reconstructor Configuration
+# Copy to .acr.yml and customize
+
+llm:
+  provider: openai          # openai, anthropic, glm, ollama
+  model: gpt-4o
+  api_key: ${LLM_API_KEY}   # or set ACR_LLM_API_KEY env var
+  # base_url: https://api.openai.com/v1  # override for custom endpoints
+  temperature: 0.3
+  max_tokens: 4096
+
+analysis:
+  max_chain_length: 6        # maximum steps in a chain
+  min_confidence: 0.6        # minimum confidence score (0-1)
+  include_low_severity: true # include Low findings in chain analysis
+
+output:
+  format: markdown            # markdown, json, html, sarif
+  include_graph: true         # include Mermaid attack graph
+  include_fixes: true         # include remediation suggestions

@@ -1,0 +1,62 @@
+name: Attack Chain Reconstructor
+
+on:
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      scanner_results:
+        description: "Path to scanner results JSON file"
+        required: false
+        default: ""
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Attack Chain Reconstructor
+        run: pip install attack-chain-reconstructor
+
+      - name: Run Semgrep
+        if: ${{ !inputs.scanner_results }}
+        uses: returntocorp/semgrep-action@v1
+        with:
+          generateSarif: false
+          output: semgrep-results.json
+          config: >-
+            p/default
+            p/owasp-top-ten
+            p/security-audit
+
+      - name: Reconstruct Attack Chains
+        env:
+          ACR_LLM_PROVIDER: ${{ vars.ACR_LLM_PROVIDER || 'openai' }}
+          ACR_LLM_MODEL: ${{ vars.ACR_LLM_MODEL || 'gpt-4o' }}
+          ACR_LLM_API_KEY: ${{ secrets.ACR_LLM_API_KEY }}
+        run: |
+          INPUT="${{ inputs.scanner_results || 'semgrep-results.json' }}"
+          acr scan -i "$INPUT" -o attack-chains.sarif -r sarif --min-confidence 0.5
+
+      - name: Upload SARIF to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: attack-chains.sarif
+          category: attack-chain-reconstructor
+
+      - name: Upload report as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: attack-chain-report
+          path: attack-chains.sarif
+          retention-days: 30

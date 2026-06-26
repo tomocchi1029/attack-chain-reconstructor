@@ -1,0 +1,94 @@
+{
+  "results": [
+    {
+      "check_id": "python.django.security.injection.sql.sql-injection-using-raw",
+      "path": "app/views.py",
+      "start": {"line": 42, "col": 5},
+      "end": {"line": 45, "col": 30},
+      "extra": {
+        "severity": "ERROR",
+        "message": "Possible SQL injection vulnerability via raw query with user input",
+        "lines": "User.objects.raw(f\"SELECT * FROM users WHERE name = '{user_input}'\")",
+        "metadata": {
+          "cwe": ["CWE-89: SQL Injection"],
+          "tags": ["sql", "injection", "django"]
+        }
+      }
+    },
+    {
+      "check_id": "python.django.security.audit.xss.template-html-use",
+      "path": "app/templates/profile.html",
+      "start": {"line": 15, "col": 1},
+      "end": {"line": 15, "col": 50},
+      "extra": {
+        "severity": "WARNING",
+        "message": "XSS vulnerability: unescaped user input in template",
+        "lines": "<div>{{ user_input|safe }}</div>",
+        "metadata": {
+          "cwe": ["CWE-79: Cross-site Scripting"],
+          "tags": ["xss", "template"]
+        }
+      }
+    },
+    {
+      "check_id": "python.flask.security.audit.ssrf.request-ssrf",
+      "path": "app/proxy.py",
+      "start": {"line": 28, "col": 1},
+      "end": {"line": 35, "col": 20},
+      "extra": {
+        "severity": "ERROR",
+        "message": "SSRF: User-controlled URL used in server-side HTTP request",
+        "lines": "response = requests.get(user_url)",
+        "metadata": {
+          "cwe": ["CWE-918: Server-Side Request Forgery"],
+          "tags": ["ssrf", "network"]
+        }
+      }
+    },
+    {
+      "check_id": "python.django.security.audit.idor.missing-auth-check",
+      "path": "app/api/users.py",
+      "start": {"line": 100, "col": 1},
+      "end": {"line": 110, "col": 15},
+      "extra": {
+        "severity": "WARNING",
+        "message": "IDOR: Missing authorization check on user data access",
+        "lines": "def get_user(request, user_id): return User.objects.get(pk=user_id)",
+        "metadata": {
+          "cwe": ["CWE-639: Authorization Bypass Through User-Controlled Key"],
+          "tags": ["idor", "auth"]
+        }
+      }
+    },
+    {
+      "check_id": "python.lang.security.audit.weak-crypto",
+      "path": "app/auth.py",
+      "start": {"line": 55, "col": 1},
+      "end": {"line": 58, "col": 20},
+      "extra": {
+        "severity": "WARNING",
+        "message": "Weak hashing algorithm (MD5) used for password storage",
+        "lines": "hashed = hashlib.md5(password.encode()).hexdigest()",
+        "metadata": {
+          "cwe": ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"],
+          "tags": ["crypto", "weak"]
+        }
+      }
+    },
+    {
+      "check_id": "python.django.security.audit.info-leak.debug-true",
+      "path": "app/settings.py",
+      "start": {"line": 30, "col": 1},
+      "end": {"line": 30, "col": 20},
+      "extra": {
+        "severity": "INFO",
+        "message": "DEBUG mode is enabled, may leak sensitive information in production",
+        "lines": "DEBUG = True",
+        "metadata": {
+          "cwe": ["CWE-489: Active Debug Code"],
+          "tags": ["config", "info-leak"]
+        }
+      }
+    }
+  ]
+}

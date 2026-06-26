@@ -11,9 +11,11 @@ from rich.console import Console
 from rich.table import Table
 
 from .analyzer import ChainAnalyzer
+from .config import Config
 from .llm_client import LLMClient
 from .parsers import parse_file
 from .reporters import generate_html, generate_json, generate_markdown
+from .sarif_reporter import generate_sarif
 
 console = Console()
 logger = logging.getLogger("attack_chain_reconstructor")
@@ -35,10 +37,11 @@ def cli(verbose: bool) -> None:
 @click.option("--input", "-i", "inputs", multiple=True, required=True, help="Input scanner result file(s). Multiple files can be specified.")
 @click.option("--format", "-f", "format_hints", multiple=True, help="Scanner format hint(s). Auto-detected if omitted. Options: semgrep, trivy, codeql, npm-audit, pip-audit, gitleaks, custom")
 @click.option("--output", "-o", default="report.md", help="Output file path")
-@click.option("--report-format", "-r", type=click.Choice(["markdown", "json", "html"]), default="markdown", help="Output report format")
-@click.option("--max-chain-length", default=6, type=int, help="Maximum steps in a chain")
-@click.option("--min-confidence", default=0.6, type=float, help="Minimum confidence score (0-1)")
-@click.option("--include-low/--exclude-low", default=True, help="Include Low severity findings in analysis")
+@click.option("--report-format", "-r", type=click.Choice(["markdown", "json", "html", "sarif"]), default="markdown", help="Output report format")
+@click.option("--config", "-c", default=None, help="Path to .acr.yml config file")
+@click.option("--max-chain-length", default=None, type=int, help="Maximum steps in a chain (overrides config)")
+@click.option("--min-confidence", default=None, type=float, help="Minimum confidence score 0-1 (overrides config)")
+@click.option("--include-low/--exclude-low", default=None, help="Include Low severity findings in analysis")
 @click.option("--provider", envvar="ACR_LLM_PROVIDER", default="openai", help="LLM provider")
 @click.option("--model", envvar="ACR_LLM_MODEL", default="gpt-4o", help="LLM model name")
 @click.option("--api-key", envvar="ACR_LLM_API_KEY", help="LLM API key")
@@ -48,9 +51,10 @@ def scan(
     format_hints: tuple[str, ...],
     output: str,
     report_format: str,
-    max_chain_length: int,
-    min_confidence: float,
-    include_low: bool,
+    config: str | None,
+    max_chain_length: int | None,
+    min_confidence: float | None,
+    include_low: bool | None,
     provider: str,
     model: str,
     api_key: str | None,
@@ -58,6 +62,14 @@ def scan(
 ) -> None:
     """Scan vulnerability findings and reconstruct attack chains."""
     from .llm_client import LLMConfig
+
+    # Load config
+    cfg = Config.from_file(config) if config else Config.from_env()
+
+    # Apply CLI overrides
+    _max_chain = max_chain_length if max_chain_length is not None else cfg.max_chain_length
+    _min_conf = min_confidence if min_confidence is not None else cfg.min_confidence
+    _include_low = include_low if include_low is not None else cfg.include_low_severity
 
     # Parse all input files
     all_vulns = []
@@ -102,14 +114,19 @@ def scan(
         table.add_row("...", f"+{len(all_vulns) - 20} more", "", "", "")
     console.print(table)
 
-    # Configure LLM
-    config = LLMConfig(
-        provider=provider,
-        model=model,
-        api_key=api_key or "",
-        base_url=base_url or "",
+    # Configure LLM (CLI args override config)
+    llm_cfg = cfg.llm_config
+    _provider = provider if provider != "openai" else llm_cfg.provider
+    _model = model if model != "gpt-4o" else llm_cfg.model
+    _api_key = api_key or llm_cfg.api_key
+    _base_url = base_url or llm_cfg.base_url
+    final_config = LLMConfig(
+        provider=_provider,
+        model=_model,
+        api_key=_api_key,
+        base_url=_base_url,
     )
-    llm = LLMClient(config)
+    llm = LLMClient(final_config)
     analyzer = ChainAnalyzer(llm)
 
     # Analyze
@@ -117,9 +134,9 @@ def scan(
     try:
         report = analyzer.analyze(
             all_vulns,
-            max_chain_length=max_chain_length,
-            min_confidence=min_confidence,
-            include_low_severity=include_low,
+            max_chain_length=_max_chain,
+            min_confidence=_min_conf,
+            include_low_severity=_include_low,
         )
     except Exception as e:
         console.print(f"[red]✗ Analysis failed: {e}[/red]")
@@ -131,6 +148,8 @@ def scan(
         content = generate_markdown(report)
     elif report_format == "json":
         content = generate_json(report)
+    elif report_format == "sarif":
+        content = generate_sarif(report)
     else:
         content = generate_html(report)
 
